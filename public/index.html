@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multiplayer Snake Game</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; }
+        table { margin: auto; border-collapse: collapse; }
+        td { width: 30px; height: 30px; border: 1px solid black; text-align: center; }
+        .player1 { background-color: green !important; }
+        .player2 { background-color: blue !important; }
+        .food1 { background-color: lightgreen !important; }
+        .food2 { background-color: lightblue !important; }
+        .egg { background-color: yellow !important; }
+        .specialFood { background-color: orange !important; }
+        .wall { background-color: gray !important; }
+        .outerWall { background-color: black !important; }
+    </style>
+</head>
+<body>
+    <h1>Multiplayer Snake Game</h1>
+    <p>Click a button to join the game</p>
+    <button onclick="joinGame('player1')">Join as Player 1</button>
+    <button onclick="joinGame('player2')">Join as Player 2</button>
+    <table id="gameBoard"></table>
+    <p>Player 1 Score: <span id="score1">0</span> | Length: <span id="length1">1</span></p>
+    <p>Player 2 Score: <span id="score2">0</span> | Length: <span id="length2">1</span></p>
+
+    <script>
+        const socket = io();
+        let player = null;
+        const gridWidth = 35;
+        const gridHeight = 20;
+        const middleWallX = Math.floor(gridWidth / 2);
+        const passageYStart = Math.floor(gridHeight / 2) - 2; // Increase passage size
+        const passageYEnd = passageYStart + 5; // Gap is now 5 squares large
+
+        function createTable(rows, cols) {
+            const table = document.getElementById("gameBoard");
+            table.innerHTML = "";
+            for (let i = 0; i < rows; i++) {
+                const row = document.createElement("tr");
+                for (let j = 0; j < cols; j++) {
+                    const cell = document.createElement("td");
+                    cell.dataset.x = j;
+                    cell.dataset.y = i;
+                    if (j === 0 || j === gridWidth - 1 || i === 0 || i === gridHeight - 1) {
+                        cell.classList.add("outerWall");
+                    }
+                    row.appendChild(cell);
+                }
+                table.appendChild(row);
+            }
+        }
+
+        function joinGame(selectedPlayer) {
+            if (!player) {
+                player = selectedPlayer;
+                socket.emit("joinGame", { player });
+                alert(`You have joined as ${player}`);
+            }
+        }
+
+        document.addEventListener("keydown", (event) => {
+            if (!player) return;
+
+            let newDirection;
+            switch (event.key) {
+                case "ArrowUp": case "w": newDirection = "UP"; break;
+                case "ArrowDown": case "s": newDirection = "DOWN"; break;
+                case "ArrowLeft": case "a": newDirection = "LEFT"; break;
+                case "ArrowRight": case "d": newDirection = "RIGHT"; break;
+            }
+
+            if (newDirection) {
+                socket.emit("move", { player, direction: newDirection });
+            }
+        });
+
+        function updateBoard(state) {
+            document.querySelectorAll("td").forEach(cell => {
+                if (!cell.classList.contains("outerWall")) {
+                    cell.className = "";
+                }
+            });
+
+            function renderSnake(snake, className) {
+                snake.forEach(seg => {
+                    if (seg.x >= 0 && seg.x < gridWidth && seg.y >= 0 && seg.y < gridHeight) {
+                        const cell = document.querySelector(`[data-x='${seg.x}'][data-y='${seg.y}']`);
+                        if (cell) cell.classList.add(className);
+                    }
+                });
+            }
+
+            renderSnake(state.snake1, "player1");
+            renderSnake(state.snake2, "player2");
+
+
+
+            function renderFood(food, className) {
+    if (!food) return;
+    if (food.x < 0 || food.x >= gridWidth || food.y < 0 || food.y >= gridHeight) return;
+
+    const foodCell = document.querySelector(
+      `[data-x='${food.x}'][data-y='${food.y}']`
+    );
+
+    // Show the food only if the square isn’t currently occupied by a snake segment
+    if (
+      foodCell &&
+      !foodCell.classList.contains("player1") &&
+      !foodCell.classList.contains("player2") &&
+      !foodCell.classList.contains("outerWall") &&
+      !foodCell.classList.contains("wall")
+    ) {
+      foodCell.classList.add(className);
+    }
+}
+
+
+            renderFood(state.food1, "food1");
+            renderFood(state.food2, "food2");
+            renderFood(state.egg, "egg");
+            renderFood(state.specialFood, "specialFood");
+
+            // Draw middle wall with a wider passage
+            for (let y = 0; y < gridHeight; y++) {
+                if (y < passageYStart || y > passageYEnd) { // Leave a larger gap in the middle
+                    const wallCell = document.querySelector(`[data-x='${state.middleWallX}'][data-y='${y}']`);
+                    if (wallCell) wallCell.classList.add("wall");
+                }
+            }
+
+            document.getElementById("score1").innerText = state.score1;
+            document.getElementById("score2").innerText = state.score2;
+            document.getElementById("length1").innerText = state.snake1.length;
+            document.getElementById("length2").innerText = state.snake2.length;
+
+}
+
+        socket.on("gameState", updateBoard);
+        createTable(gridHeight, gridWidth);
+    </script>
+</body>
+</html>
